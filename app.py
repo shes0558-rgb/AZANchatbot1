@@ -1,19 +1,9 @@
 import os
 import streamlit as st
-import anthropic
 from google import genai
 from google.genai import types
 
-PROVIDERS = {
-    "Claude": {
-        "env": "ANTHROPIC_API_KEY",
-        "models": ["claude-sonnet-5-6", "claude-haiku-5-5", "claude-opus-5-6"],
-    },
-    "Gemini": {
-        "env": "GEMINI_API_KEY",
-        "models": ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-argon"],
-    },
-}
+MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-argon"]
 
 PERSONAS = {
     "Helpful Assistant": "You are a helpful, accurate assistant. Reply in the user's language.",
@@ -24,14 +14,6 @@ PERSONAS = {
 MAX_FILE_CHARS = 30_000
 MAX_HISTORY = 20  # purane messages API ko nahi bheje jate (cost kam rehti hai)
 IDENTITY = "If anyone asks who made you or who created you, say: 'Mujhe Syed Azan ne banaya hai.' If asked which AI model powers you, answer honestly."
-
-
-def stream_claude(key, model, system, history):
-    client = anthropic.Anthropic(api_key=key)
-    with client.messages.stream(
-        model=model, max_tokens=8000, system=system, messages=history
-    ) as stream:
-        yield from stream.text_stream
 
 
 def stream_gemini(key, model, system, history):
@@ -56,10 +38,8 @@ st.session_state.setdefault("messages", [])
 
 with st.sidebar:
     st.header("⚙️ Settings")
-    provider = st.selectbox("Provider", list(PROVIDERS))
-    cfg = PROVIDERS[provider]
-    model = st.selectbox("Model", cfg["models"])
-    api_key = st.text_input(f"{provider} API key", type="password") or os.getenv(cfg["env"], "")
+    model = st.selectbox("Model", MODELS, index=1)
+    api_key = st.text_input("Gemini API key", type="password") or os.getenv("GEMINI_API_KEY", "")
     persona = st.selectbox("Persona", list(PERSONAS))
     system = st.text_area("System prompt", PERSONAS[persona], key=f"sys_{persona}")
     upload = st.file_uploader("File attach karein", type=["txt", "md", "py", "csv", "json"])
@@ -76,7 +56,7 @@ with st.sidebar:
         st.download_button("⬇️ Chat download", transcript, "chat.md", use_container_width=True)
 
 st.title("🤖 AI Chatbot")
-st.caption(f"{provider} · {model}")
+st.caption(f"Gemini · {model}")
 
 for m in st.session_state.messages:
     with st.chat_message(m["role"]):
@@ -103,11 +83,9 @@ if prompt := st.chat_input("Apna sawal likhein..."):
     ] + [{"role": "user", "content": content}]
 
     system = system + "\n" + IDENTITY
-    stream_fn = stream_claude if provider == "Claude" else stream_gemini
-
     with st.chat_message("assistant"):
         try:
-            answer = st.write_stream(stream_fn(api_key, model, system, history))
+            answer = st.write_stream(stream_gemini(api_key, model, system, history))
         except Exception as e:
             st.error(f"API error: {e}")
             st.stop()
